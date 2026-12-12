@@ -1,3 +1,9 @@
+## Changes of this fork :
+
+- Allow to use non-thinking models
+- Added some environnement variables : MAX_GENERATE_ATTEMPTS, MIN_GENERATED_WORDS, MIMN_GENERATED_CHARACTERS, MAX_GENERATED_WORDS, MAX_GENERATED_CHARACTERS
+- Added Profiles for gpt-oss-20b and Dolphin Mistral Nemo 12b
+
 # ComfyUI Ollama Prompt Tools
 
 ComfyUI Ollama Prompt Tools is a custom ComfyUI node package for local prompt generation and prompt refinement through Ollama. The main node, `Ollama Generate Text`, can act as a general text generator, an image-to-prompt extractor for vision models, or a prompt enhancer with either a controlled or creative preset.
