@@ -121,6 +121,16 @@ PRESET_PARAMETER_PROFILES = {
     },
 }
 
+_LORA_TAG_RE = re.compile(r"<[^<>]+>")
+
+def _extract_and_remove_lora_tags(text):
+    """Extract <...> LoRA tags from ``text`` and return (text_without_loras, loras)."""
+    text = text or ""
+    loras = _LORA_TAG_RE.findall(text)
+    if not loras:
+        return text, []
+    cleaned = _LORA_TAG_RE.sub(" ", text)
+    return cleaned, loras
 
 def _normalize_task_preset(task_preset):
     task_preset = (task_preset or "custom").strip()
@@ -403,6 +413,7 @@ class OllamaGenerateText:
                         "advanced": True,
                     },
                 ),
+                "detect_lora_tags": ("BOOLEAN", {"default": True}),
                 "image": (IO.IMAGE,),
             },
             "hidden": {
@@ -433,6 +444,7 @@ class OllamaGenerateText:
         seed,
         thinking,
         strip_thinking,
+        detect_lora_tags,
         keep_alive,
         timeout_seconds,
         model_override,
@@ -466,6 +478,7 @@ class OllamaGenerateText:
         host = normalize_host(ollama_host)
         final_prompt = _resolve_prompt(task_preset, prompt)
         resolved_system_prompt = _resolve_system_prompt(task_preset, system_prompt)
+        detected_loras = []
         progress = _OllamaProgressReporter(unique_id, settings["num_predict"])
         progress.phase("Ollama: preparing request", value=0)
 
@@ -479,6 +492,12 @@ class OllamaGenerateText:
                     embedding_model=placeholder_embedding_model,
                     similarity_threshold=placeholder_similarity_threshold,
                 )
+            if detect_lora_tags:
+                final_prompt, detected_loras = _extract_and_remove_lora_tags(final_prompt)
+                if detected_loras:
+                    progress.phase(
+                        f"Ollama: removed {len(detected_loras)} LoRA tag(s) from prompt"
+                    )
 
             images = []
             if image is not None:
@@ -532,5 +551,8 @@ class OllamaGenerateText:
         if _is_unusable_model_result(value=generated_text):
             progress.finish("Ollama: unusable output, passing through prompt")
             return _passthrough_result(prompt, delimiter, thinking_stream)
+
+        if detected_loras:
+            generated_text = f"{generated_text} {'\n'.join(detected_loras)}".strip()
         progress.finish("Ollama: complete")
         return {"result": (generated_text, thinking_stream)}
