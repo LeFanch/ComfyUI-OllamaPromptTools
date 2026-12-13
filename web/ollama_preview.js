@@ -175,7 +175,7 @@ app.registerExtension({
                 applyPresetParameters(this, preset);
             });
             chainWidgetCallback(widgetByName(this, "ollama_host"), () => refreshModels(this));
-            this.addWidget("button", "Refresh models", null, () => refreshModels(this), { serialize: false });
+            this.addWidget("button", "Refresh model list", null, () => refreshModels(this), { serialize: false });
             setTimeout(() => refreshModels(this, { keepCurrent: true, silent: true }), 0);
         };
 

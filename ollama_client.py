@@ -63,6 +63,17 @@ _WORD_RE = re.compile(r"\b\w+\b")
 
 thinking_mode = True
 
+def _payload_for_log(payload, preview_chars=5):
+    """Copie du payload pour les logs : images tronquées (début + taille)."""
+    log_payload = dict(payload)
+    images = log_payload.get("images")
+    if images:
+        log_payload["images"] = [
+            f"{image[:preview_chars]}... ({len(image)} chars)" if isinstance(image, str) else "<image>"
+            for image in images
+        ]
+    return log_payload
+
 class OllamaRequestError(RuntimeError):
     pass
 
@@ -353,7 +364,7 @@ def build_generate_payload(model, prompt, system_prompt, images, thinking, keep_
     if keep_alive:
         payload["keep_alive"] = keep_alive
     
-    _log_ollama_message( message=f"Payload = {payload}")
+    _log_ollama_message( message=f"Payload = {_payload_for_log(payload=payload)}")
     
     return payload
 
