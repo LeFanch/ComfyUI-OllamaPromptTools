@@ -1,3 +1,4 @@
+import asyncio
 import re
 import time
 
@@ -12,6 +13,7 @@ from .ollama_client import (
     generate_text_streaming,
     get_default_host,
     get_model_names,
+    list_models,
     image_tensor_to_base64_png,
     normalize_host,
     require_vision_support,
@@ -420,6 +422,7 @@ class OllamaGenerateText:
                 "model_override": ("STRING", {"default": "", "multiline": False, "advanced": True}),
                 "ollama_host": ("STRING", {"default": get_default_host(), "multiline": False, "advanced": True}),
                 "system_prompt": ("STRING", {"default": "", "multiline": True, "advanced": True}),
+                "detect_lora_tags": ("BOOLEAN", {"default": True}),
             },
             "optional": {
                 "delimiter": (IO.STRING, {"default": DEFAULT_PASSTHROUGH_DELIMITER, "multiline": False}),
@@ -441,7 +444,6 @@ class OllamaGenerateText:
                         "advanced": True,
                     },
                 ),
-                "detect_lora_tags": ("BOOLEAN", {"default": True}),
                 "image": (IO.IMAGE,),
             },
             "hidden": {
@@ -455,6 +457,12 @@ class OllamaGenerateText:
     OUTPUT_NODE = True
     CATEGORY = "text/ollama"
     SEARCH_ALIASES = ["ollama", "prompt enhance", "image to prompt", "vision llm", "vision language"]
+
+    @classmethod
+    def VALIDATE_INPUTS(cls, model):
+        # The model list is refreshed client-side from the host chosen in the UI,
+        # so it may differ from the list built in INPUT_TYPES (default host).
+        return True
 
     def main(
         self,
@@ -584,3 +592,27 @@ class OllamaGenerateText:
             generated_text = f"{generated_text} {'\n'.join(detected_loras)}".strip()
         progress.finish("Ollama: complete")
         return {"result": (generated_text, thinking_stream)}
+
+
+def _register_routes():
+    try:
+        from aiohttp import web
+        from server import PromptServer
+    except Exception:
+        return
+    server = getattr(PromptServer, "instance", None)
+    if server is None:
+        return
+
+    @server.routes.get("/ollama_prompt_tools/models")
+    async def ollama_prompt_tools_models(request):
+        raw_host = request.rel_url.query.get("host", "").strip()
+        host = normalize_host(raw_host) if raw_host else get_default_host()
+        try:
+            names = await asyncio.to_thread(list_models, host=host, timeout_seconds=3)
+        except OllamaRequestError as exc:
+            return web.json_response({"host": host, "models": [], "error": str(exc)})
+        return web.json_response({"host": host, "models": names})
+
+
+_register_routes()

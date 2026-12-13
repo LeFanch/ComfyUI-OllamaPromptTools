@@ -1,4 +1,5 @@
 import { app } from "../../scripts/app.js";
+import { api } from "../../scripts/api.js";
 
 const PRESET_PARAMETERS = {
     custom: {
@@ -125,6 +126,41 @@ function chainWidgetCallback(widget, callback) {
     };
 }
 
+async function refreshModels(node, { keepCurrent = false, silent = false } = {}) {
+    const modelWidget = widgetByName(node, "model");
+    if (!modelWidget) {
+        return;
+    }
+    const host = (widgetByName(node, "ollama_host")?.value ?? "").trim();
+    const notify = (severity, detail) => {
+        if (!silent) {
+            app.extensionManager?.toast?.add({ severity, summary: "Ollama", detail, life: 4000 });
+        }
+    };
+    try {
+        const response = await api.fetchApi(`/ollama_prompt_tools/models?host=${encodeURIComponent(host)}`);
+        const data = await response.json();
+        if (!data.models?.length) {
+            console.warn("[OllamaPromptTools] model refresh failed:", data.error ?? "no model found");
+            notify("warn", `No models found at ${data.host ?? host}`);
+            return;
+        }
+        const values = [...data.models];
+        if (keepCurrent && modelWidget.value && !values.includes(modelWidget.value)) {
+            values.unshift(modelWidget.value);
+        }
+        modelWidget.options.values = values;
+        if (!values.includes(modelWidget.value)) {
+            modelWidget.value = values[0];
+        }
+        node.graph?.setDirtyCanvas?.(true, true);
+        notify("success", `${data.models.length} model(s) from ${data.host}`);
+    } catch (error) {
+        console.warn("[OllamaPromptTools] model refresh failed:", error);
+        notify("error", "Could not refresh the model list");
+    }
+}
+
 app.registerExtension({
     name: "ComfyUI.OllamaPromptTools",
     async beforeRegisterNodeDef(nodeType, nodeData, app) {
@@ -138,6 +174,16 @@ app.registerExtension({
             chainWidgetCallback(widgetByName(this, "task_preset"), (preset) => {
                 applyPresetParameters(this, preset);
             });
+            chainWidgetCallback(widgetByName(this, "ollama_host"), () => refreshModels(this));
+            this.addWidget("button", "Refresh models", null, () => refreshModels(this), { serialize: false });
+            setTimeout(() => refreshModels(this, { keepCurrent: true, silent: true }), 0);
+        };
+
+        const onConfigure = nodeType.prototype.onConfigure;
+        nodeType.prototype.onConfigure = function () {
+            const result = onConfigure?.apply(this, arguments);
+            setTimeout(() => refreshModels(this, { keepCurrent: true, silent: true }), 0);
+            return result;
         };
     },
 });

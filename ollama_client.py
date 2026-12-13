@@ -8,7 +8,7 @@ import urllib.error
 import urllib.request
 from io import BytesIO
 from pathlib import Path
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import numpy as np
 from PIL import Image
@@ -40,7 +40,9 @@ def _load_local_env():
             continue
         if len(value) >= 2 and value[0] == value[-1] and value[0] in ('"', "'"):
             value = value[1:-1]
-        os.environ.setdefault(key, value)
+        # The local .env is explicit configuration: it must win over a machine-wide
+        # OLLAMA_HOST / OLLAMA_MODEL (often set for the Ollama *server*, e.g. 0.0.0.0).
+        os.environ[key] = value
 
 
 _load_local_env()
@@ -103,7 +105,18 @@ def normalize_host(host):
         host = DEFAULT_HOST
     if "://" not in host:
         host = f"http://{host}"
-    return host.rstrip("/")
+    host = host.rstrip("/")
+    # OLLAMA_HOST=0.0.0.0 is a *bind* address (server side), not a valid client
+    # destination on Windows, and without a port it would hit port 80.
+    try:
+        parts = urlsplit(host)
+        hostname, port = parts.hostname, parts.port
+    except ValueError:
+        return host
+    if hostname in ("0.0.0.0", "::"):
+        netloc = f"127.0.0.1:{port or 11434}"
+        host = urlunsplit((parts.scheme, netloc, parts.path, parts.query, parts.fragment)).rstrip("/")
+    return host
 
 
 def build_url(host, path):
@@ -340,8 +353,7 @@ def build_generate_payload(model, prompt, system_prompt, images, thinking, keep_
     if keep_alive:
         payload["keep_alive"] = keep_alive
     
-        _log_ollama_message( message=f"Payload = {payload}"
-    )
+    _log_ollama_message( message=f"Payload = {payload}")
     
     return payload
 
