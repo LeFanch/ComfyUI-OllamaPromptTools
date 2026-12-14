@@ -3,6 +3,10 @@
 - Allow to use non-thinking models
 - Added some environnement variables : MAX_GENERATE_ATTEMPTS, MIN_GENERATED_WORDS, MIMN_GENERATED_CHARACTERS, MAX_GENERATED_WORDS, MAX_GENERATED_CHARACTERS
 - Added Profiles for gpt-oss-20b and Dolphin Mistral Nemo 12b
+- Added num_ctx do profiles
+- Ability to reload model list
+- Get OLLAMA_HOST wide-system env only if not already in the .env file
+
 
 # ComfyUI Ollama Prompt Tools
 
