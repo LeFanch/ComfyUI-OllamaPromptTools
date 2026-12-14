@@ -13,8 +13,8 @@ from .ollama_client import (
     generate_text_streaming,
     get_default_host,
     get_model_names,
-    list_models,
     image_tensor_to_base64_png,
+    list_models,
     normalize_host,
     require_vision_support,
     resolve_model,
@@ -66,6 +66,7 @@ PROGRESS_TEXT_INTERVAL_SECONDS = 0.5
 
 PRESET_PARAMETER_PROFILES = {
     "custom": {
+        "num_ctx":8192,
         "num_predict": 4096,
         "temperature": 0.7,
         "top_k": 20,
@@ -80,6 +81,7 @@ PRESET_PARAMETER_PROFILES = {
         "timeout_seconds": 120,
     },
     "dolphin_mistral_nemo_12b": {
+        "num_ctx":8192,
         "num_predict": 4096,
         "temperature": 0.4,
         "top_k": 40,
@@ -94,6 +96,7 @@ PRESET_PARAMETER_PROFILES = {
         "timeout_seconds": 180,
     },
     "gpt_oss_20b": {
+        "num_ctx":8192,
         "num_predict": 4096,
         "temperature": 0.5,
         "top_k": 40,
@@ -108,6 +111,7 @@ PRESET_PARAMETER_PROFILES = {
         "timeout_seconds": 180,
     },
     "image_to_prompt": {
+        "num_ctx":8192,
         "num_predict": 4096,
         "temperature": 0.25,
         "top_k": 20,
@@ -122,6 +126,7 @@ PRESET_PARAMETER_PROFILES = {
         "timeout_seconds": 300,
     },
     "enhance_prompt_polish": {
+        "num_ctx":8192,
         "num_predict": 4096,
         "temperature": 0.35,
         "top_k": 40,
@@ -136,6 +141,7 @@ PRESET_PARAMETER_PROFILES = {
         "timeout_seconds": 300,
     },
     "enhance_prompt_creative": {
+        "num_ctx":8192,
         "num_predict": 4096,
         "temperature": 0.85,
         "top_k": 80,
@@ -360,6 +366,7 @@ def _get_preset_parameter_profile(task_preset):
 
 def _resolve_effective_generation_settings(
     task_preset,
+    num_ctx,
     sampling_mode,
     num_predict,
     temperature,
@@ -376,6 +383,7 @@ def _resolve_effective_generation_settings(
 ):
     settings = {
         "sampling_mode": sampling_mode,
+        "num_ctx": num_ctx,
         "num_predict": num_predict,
         "temperature": temperature,
         "top_k": top_k,
@@ -400,12 +408,13 @@ class OllamaGenerateText:
     def INPUT_TYPES(cls):
         model_names = get_model_names(timeout_seconds=1)
         default_model = DEFAULT_MODEL if DEFAULT_MODEL in model_names else model_names[0]
-        defaults = _get_preset_parameter_profile("custom")
+        defaults = _get_preset_parameter_profile(task_preset="custom")
         return {
             "required": {
                 "prompt": (IO.STRING, {"default": "", "multiline": True, "dynamicPrompts": True}),
                 "model": (model_names, {"default": default_model}),
                 "task_preset": (TASK_PRESETS, {"default": "custom"}),
+                "num_ctx": ("INT", {"default": defaults["num_ctx"], "min": 1, "max": 262144, "step": 1}),
                 "num_predict": ("INT", {"default": defaults["num_predict"], "min": 1, "max": 262144, "step": 1}),
                 "sampling_mode": (SAMPLING_MODES, {"default": "preset_optimized"}),
                 "temperature": ("FLOAT", {"default": defaults["temperature"], "min": 0.0, "max": 2.0, "step": 0.000001}),
@@ -470,6 +479,7 @@ class OllamaGenerateText:
         model,
         task_preset,
         num_predict,
+        num_ctx,
         sampling_mode,
         temperature,
         top_k,
@@ -495,20 +505,21 @@ class OllamaGenerateText:
     ):
         task_preset = _normalize_task_preset(task_preset)
         settings = _resolve_effective_generation_settings(
-            task_preset,
-            sampling_mode,
-            num_predict,
-            temperature,
-            top_k,
-            top_p,
-            min_p,
-            repeat_penalty,
-            presence_penalty,
-            seed,
-            thinking,
-            strip_thinking,
-            keep_alive,
-            timeout_seconds,
+            task_preset=task_preset,
+            num_ctx=num_ctx,
+            sampling_mode=sampling_mode,
+            num_predict=num_predict,
+            temperature=temperature,
+            top_k=top_k,
+            top_p=top_p,
+            min_p=min_p,
+            repeat_penalty=repeat_penalty,
+            presence_penalty=presence_penalty,
+            seed=seed,
+            thinking=thinking,
+            strip_thinking=strip_thinking,
+            keep_alive=keep_alive,
+            timeout_seconds=timeout_seconds,
         )
         selected_model = resolve_model(model, model_override)
         host = normalize_host(ollama_host)
@@ -522,9 +533,9 @@ class OllamaGenerateText:
             if (placeholder_templates or "").strip():
                 progress.phase("Ollama: resolving prompt placeholders")
                 final_prompt = materialize_prompt_placeholders(
-                    final_prompt,
-                    placeholder_templates,
-                    delimiter,
+                    prompt=final_prompt,
+                    placeholder_templates=placeholder_templates,
+                    delimiter=delimiter,
                     embedding_model=placeholder_embedding_model,
                     similarity_threshold=placeholder_similarity_threshold,
                 )
@@ -532,14 +543,14 @@ class OllamaGenerateText:
                 final_prompt, detected_loras = _extract_and_remove_lora_tags(final_prompt)
                 if detected_loras:
                     progress.phase(
-                        f"Ollama: removed {len(detected_loras)} LoRA tag(s) from prompt"
+                        text=f"Ollama: removed {len(detected_loras)} LoRA tag(s) from prompt"
                     )
 
             images = []
             if image is not None:
-                progress.phase(f"Ollama: checking vision support for {selected_model}")
-                require_vision_support(selected_model, host=host, timeout_seconds=settings["timeout_seconds"])
-                progress.phase("Ollama: encoding image")
+                progress.phase(text=f"Ollama: checking vision support for {selected_model}")
+                require_vision_support(model=selected_model, host=host, timeout_seconds=settings["timeout_seconds"])
+                progress.phase(text="Ollama: encoding image")
                 images.append(image_tensor_to_base64_png(image))
             elif task_preset == "image_to_prompt":
                 raise ValueError("The image_to_prompt preset requires an IMAGE input.")
@@ -547,6 +558,7 @@ class OllamaGenerateText:
             progress.phase("Ollama: building generation payload")
             options = build_options(
                 sampling_mode=settings["sampling_mode"],
+                num_ctx=settings["num_ctx"],
                 num_predict=settings["num_predict"],
                 temperature=settings["temperature"],
                 top_k=settings["top_k"],

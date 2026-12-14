@@ -187,7 +187,7 @@ def _request_json_stream(method, url, payload=None, timeout_seconds=30):
         except json.JSONDecodeError:
             message = body
         raise OllamaRequestError(f"Ollama HTTP {exc.code} for {url}: {message}") from exc
-    except (urllib.error.URLError, TimeoutError, socket.timeout) as exc:
+    except (urllib.error.URLError, TimeoutError) as exc:
         raise OllamaRequestError(
             f"Could not reach Ollama at {url}. Check ollama_host and make sure the Ollama service is running."
         ) from exc
@@ -316,6 +316,7 @@ def image_tensor_to_base64_png(image):
 
 def build_options(
     sampling_mode,
+    num_ctx,
     num_predict,
     temperature,
     top_k,
@@ -337,7 +338,7 @@ def build_options(
             "min_p": float(min_p),
             "repeat_penalty": float(repeat_penalty),
             "presence_penalty": float(presence_penalty),
-            "num_ctx": 16384,
+            "num_ctx": num_ctx,
         }
     )
     if int(seed) >= 0:
@@ -379,8 +380,8 @@ def _emit_progress(progress_callback, event_type, **event):
 def show_model(model, host=None, timeout_seconds=30):
     payload = {"model": model}
     return _request_json(
-        "POST",
-        build_url(host or get_default_host(), "/api/show"),
+        method="POST",
+        url=build_url(host or get_default_host(), "/api/show"),
         payload=payload,
         timeout_seconds=timeout_seconds,
     )
@@ -392,7 +393,7 @@ def require_vision_support(model, host=None, timeout_seconds=30):
         response = show_model(model, host=host, timeout_seconds=timeout_seconds)
     except OllamaRequestError as exc:
         _log_ollama_failure(
-            f"Vision capability check failed for model '{model}'. "
+            message=f"Vision capability check failed for model '{model}'. "
             f"Processing time: {_format_elapsed_time(start_time)}. Reason: {exc}"
         )
         raise
@@ -400,11 +401,11 @@ def require_vision_support(model, host=None, timeout_seconds=30):
     capabilities = response.get("capabilities")
     if isinstance(capabilities, list) and "vision" not in capabilities:
         message = f"Ollama model '{model}' does not advertise vision capability."
-        _log_ollama_failure(f"{message} Processing time: {_format_elapsed_time(start_time)}.")
+        _log_ollama_failure(message=f"{message} Processing time: {_format_elapsed_time(start_time)}.")
         raise OllamaRequestError(message)
 
     _log_ollama_message(
-        f"Vision capability check completed for model '{model}'. "
+        message=f"Vision capability check completed for model '{model}'. "
         f"Processing time: {_format_elapsed_time(start_time)}."
     )
 
@@ -412,14 +413,14 @@ def require_vision_support(model, host=None, timeout_seconds=30):
 def generate_text(host, payload, timeout_seconds=120, max_attempts=MAX_GENERATE_ATTEMPTS):
     start_time = time.perf_counter()
     attempts = max(1, int(max_attempts))
-    url = build_url(host, "/api/generate")
+    url = build_url(host, path="/api/generate")
     last_error = None
 
     for attempt in range(1, attempts + 1):
         try:
             response = _request_json(
-                "POST",
-                url,
+                method="POST",
+                url=url,
                 payload=payload,
                 timeout_seconds=timeout_seconds,
             )
@@ -438,10 +439,10 @@ def generate_text(host, payload, timeout_seconds=120, max_attempts=MAX_GENERATE_
                 )
                 return generated_text
             last_error = quality_error
-            _log_attempt_failure("Ollama generation", attempt, attempts, payload, quality_error)
+            _log_attempt_failure("Ollama generation", attempt, attempts, payload, reason=quality_error)
         except OllamaRequestError as exc:
             last_error = exc
-            _log_attempt_failure("Ollama generation", attempt, attempts, payload, exc)
+            _log_attempt_failure("Ollama generation", attempt, attempts, payload, reason=exc)
 
     _log_ollama_failure(
         f"Ollama generation failed after {attempts} attempts for model '{_payload_model(payload)}'. "

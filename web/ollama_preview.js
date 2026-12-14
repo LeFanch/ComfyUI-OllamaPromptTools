@@ -4,6 +4,7 @@ import { api } from "../../scripts/api.js";
 const PRESET_PARAMETERS = {
     custom: {
         sampling_mode: "preset_optimized",
+        num_ctx:8192,
         num_predict: 4096,
         temperature: 0.7,
         top_k: 20,
@@ -19,6 +20,7 @@ const PRESET_PARAMETERS = {
     },
     dolphin_mistral_nemo_12b: {
         sampling_mode: "preset_optimized",
+        num_ctx:8192,
         num_predict: 4096,
         temperature: 0.4,
         top_k: 40,
@@ -34,6 +36,7 @@ const PRESET_PARAMETERS = {
     },
     gpt_oss_20b: {
         sampling_mode: "preset_optimized",
+        num_ctx:8192,
         num_predict: 4096,
         temperature: 0.5,
         top_k: 40,
@@ -49,6 +52,7 @@ const PRESET_PARAMETERS = {
     },
     image_to_prompt: {
         sampling_mode: "preset_optimized",
+        num_ctx:8192,
         num_predict: 4096,
         temperature: 0.25,
         top_k: 20,
@@ -64,6 +68,7 @@ const PRESET_PARAMETERS = {
     },
     enhance_prompt_polish: {
         sampling_mode: "preset_optimized",
+        num_ctx:8192,
         num_predict: 4096,
         temperature: 0.35,
         top_k: 40,
@@ -79,6 +84,7 @@ const PRESET_PARAMETERS = {
     },
     enhance_prompt_creative: {
         sampling_mode: "preset_optimized",
+        num_ctx:8192,
         num_predict: 4096,
         temperature: 0.85,
         top_k: 80,
